@@ -284,8 +284,9 @@ class HermesConversationEntity(conversation.ConversationEntity):
             The budget is approximate on purpose: the piece that crosses it is said in full, then
             speaking stops. Cutting inside a sentence is worse than saying one sentence too many —
             the listener hears a truncated thought either way, but a mid-sentence stop sounds like
-            a dropped connection. Nothing is spoken after that; the stream is still consumed so the
-            screen keeps showing the whole reply.
+            a dropped connection. Nothing is spoken after that. The screen keeps the whole reply
+            (it reads the raw stream via screen.delta); the Assist chat log does not, because a
+            content delta is the only channel into it and none is emitted after the budget.
             """
             nonlocal spoken, spent
             if spent:

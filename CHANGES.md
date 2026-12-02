@@ -5,7 +5,7 @@
 - **Maximum spoken characters** (`max_spoken_chars`, options flow, 0 = no limit and the default). Stops
   *speaking* once a reply passes a character budget, so a model that ignores the voice instruction cannot
   read a page aloud. The sentence that crosses the budget is finished and Hermes says "That is all for now.",
-  so the reply does not simply stop; the screen and the chat log keep the whole answer, and the spoken
+  so the reply does not simply stop; the Echo Show's screen keeps the whole answer, the spoken
   fallback message is never cut. A prompt-level fix is still better than a cap — this is the backstop, so
   it ships off.
 - Hermes Visual Memory is now also a native Hermes plugin (`extras/visual-memory`, `plugin.yaml`): the seven
