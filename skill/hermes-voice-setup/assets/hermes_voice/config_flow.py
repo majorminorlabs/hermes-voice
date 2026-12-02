@@ -38,6 +38,7 @@ from .const import (
     CONF_DISPLAY_NAME,
     CONF_FALLBACK_MESSAGE,
     CONF_IDLE_RESET_MINUTES,
+    CONF_MAX_SPOKEN_CHARS,
     CONF_MODEL,
     CONF_SCREEN_ACTIVITY,
     CONF_SEND_TIME,
@@ -50,6 +51,7 @@ from .const import (
     CONF_WORKING_PHRASE,
     DEFAULT_ACTIVITY_PORT,
     DEFAULT_DISPLAY_NAME,
+    DEFAULT_MAX_SPOKEN_CHARS,
     DEFAULT_OPTIONS,
     DEFAULT_SCREEN_ACTIVITY,
     DOMAIN,
@@ -193,6 +195,11 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(CONF_WORKING_PHRASE, default=""): str,
                 vol.Optional(CONF_SEND_TIME, default=True): BooleanSelector(),
                 vol.Optional(CONF_AVOID_NAME, default=True): BooleanSelector(),
+                vol.Optional(CONF_MAX_SPOKEN_CHARS, default=DEFAULT_MAX_SPOKEN_CHARS): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=5000, step=10, mode=NumberSelectorMode.BOX, unit_of_measurement="chars"
+                    )
+                ),
                 vol.Optional(CONF_SCREEN_ACTIVITY, default=DEFAULT_SCREEN_ACTIVITY): SelectSelector(
                     SelectSelectorConfig(
                         options=ACTIVITY_SCOPES,

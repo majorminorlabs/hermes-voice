@@ -22,6 +22,7 @@ from .const import (
     CONF_DISPLAY_NAME,
     CONF_FALLBACK_MESSAGE,
     CONF_IDLE_RESET_MINUTES,
+    CONF_MAX_SPOKEN_CHARS,
     CONF_SEND_TIME,
     CONF_SESSION_MODE,
     CONF_STREAM,
@@ -35,6 +36,7 @@ from .const import (
     DOMAIN,
     LOGGER,
     MAX_HEADER_LEN,
+    MAX_SPOKEN_CHARS_NOTICE,
 )
 from .screen import ScreenHub, async_get_hub
 
@@ -240,6 +242,13 @@ class HermesConversationEntity(conversation.ConversationEntity):
         whole_sentences = bool(self._opt(CONF_VOICE_CLEANUP))  # the chunker hands on whole sentences
         chunker = VoiceChunker(whole_sentences, bool(self._opt(CONF_AVOID_NAME)))
         working_phrase = (self._opt(CONF_WORKING_PHRASE) or "").strip()
+        # Speech budget in characters, 0 = unlimited. It counts what is actually said, so the
+        # working phrase and the fallback message are included. Once the budget is spent nothing
+        # more is spoken, the rest of the stream is still read (the screen shows the whole reply),
+        # and "That is all for now." closes what would otherwise be a sentence cut off mid-air.
+        budget = int(self._opt(CONF_MAX_SPOKEN_CHARS) or 0)
+        spoken = 0
+        spent = False
         role: str = "assistant"
         said_anything = False  # in this whole turn
         answer_text = False  # in the current assistant message
@@ -269,6 +278,26 @@ class HermesConversationEntity(conversation.ConversationEntity):
             said_anything = answer_text = True
             return {"content": text.strip() + "\n\n"}
 
+        def speak(text: str) -> list[conversation.AssistantContentDeltaDict]:
+            """What to say for *text*, honouring the speech budget.
+
+            The budget is approximate on purpose: the piece that crosses it is said in full, then
+            speaking stops. Cutting inside a sentence is worse than saying one sentence too many —
+            the listener hears a truncated thought either way, but a mid-sentence stop sounds like
+            a dropped connection. Nothing is spoken after that; the stream is still consumed so the
+            screen keeps showing the whole reply.
+            """
+            nonlocal spoken, spent
+            if spent:
+                return []
+            if budget and spoken + len(text) > budget:
+                spoken += len(text)
+                spent = True
+                closing = say(MAX_SPOKEN_CHARS_NOTICE) if MAX_SPOKEN_CHARS_NOTICE else None
+                return [say(text)] + ([closing] if closing else [])
+            spoken += len(text)
+            return [say(text)]
+
         try:
             async for event in self.entry.runtime_data.client.async_chat_stream(**request):
                 if isinstance(event, ToolEvent):
@@ -278,14 +307,17 @@ class HermesConversationEntity(conversation.ConversationEntity):
                     if piece := chunker.feed(event.text):
                         for d in assistant():
                             yield d
-                        yield say(piece)
+                        for d in speak(piece):
+                            yield d
                 elif isinstance(event, ToolEvent) and event.running:
                     for d in assistant():
                         yield d
                     if piece := chunker.flush():
-                        yield say(piece)
+                        for d in speak(piece):
+                            yield d
                     if not said_anything and working_phrase:
-                        yield say(working_phrase)
+                        for d in speak(working_phrase):
+                            yield d
                     open_tools.add(event.tool_call_id)
                     yield {
                         "tool_calls": [
@@ -309,7 +341,8 @@ class HermesConversationEntity(conversation.ConversationEntity):
             if piece := chunker.flush():
                 for d in assistant():
                     yield d
-                yield say(piece)
+                for d in speak(piece):
+                    yield d
         except HermesError as err:
             self._log_failure(err, session_id)
             screen.error(err)

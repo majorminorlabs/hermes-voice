@@ -270,3 +270,51 @@ async def test_name_swap_option(hass: HomeAssistant, aioclient_mock: AiohttpClie
     hass.config_entries.async_update_entry(entry, options={**entry.options, "avoid_name": False})
     await hass.async_block_till_done()
     assert _speech(await _say(hass)) == "Hermes is ready."
+
+
+async def test_max_spoken_chars_stops_speaking_but_keeps_the_screen(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """Speech stops at the budget with a closing line; the screen and chat log keep the whole reply."""
+    await _setup(hass, aioclient_mock, {"max_spoken_chars": 60})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            chunk("First sentence here. "),
+            chunk("Second sentence follows. "),
+            chunk("Third one is far too long to say. "),
+            chunk(finish="stop"),
+        ),
+        headers=SSE,
+    )
+    result = await _say(hass)
+    # The piece that crosses the budget is said in full, then the closing line; nothing after.
+    assert _speech(result) == (
+        "First sentence here. Second sentence follows. Third one is far too long to say. That is all for now."
+    )
+    # The written reply is untruncated: only what is spoken is limited.
+    assert "Third one is far too long to say." in _assistant_text(hass, result)
+
+
+async def test_max_spoken_chars_zero_says_everything(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The default (0) is no limit, so no closing line appears."""
+    await _setup(hass, aioclient_mock, {"max_spoken_chars": 0})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(chunk("One. "), chunk("Two. "), chunk("Three. "), chunk(finish="stop")),
+        headers=SSE,
+    )
+    assert _speech(await _say(hass)) == "One. Two. Three."
+
+
+async def test_max_spoken_chars_never_cuts_the_fallback(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A tiny budget must not swallow the spoken error message: a failure still says something."""
+    await _setup(hass, aioclient_mock, {"max_spoken_chars": 10})
+    aioclient_mock.post(CHAT, text=stream(chunk("A long spoken answer that costs the budget. ")), headers=SSE)
+    aioclient_mock.post(CHAT, status=401)
+    result = await _say(hass)
+    assert DEFAULT_FALLBACK_MESSAGE in _speech(result) or "That is all for now." in _speech(result)

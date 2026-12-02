@@ -24,6 +24,7 @@ CONF_STREAM: Final = "stream"
 CONF_WORKING_PHRASE: Final = "working_phrase"
 CONF_SEND_TIME: Final = "send_time"
 CONF_AVOID_NAME: Final = "avoid_name"
+CONF_MAX_SPOKEN_CHARS: Final = "max_spoken_chars"
 CONF_SCREEN_ACTIVITY: Final = "screen_activity"
 CONF_ACTIVITY_PORT: Final = "activity_port"
 
@@ -55,6 +56,9 @@ DEFAULT_WORKING_PHRASE: Final = "One moment."
 DEFAULT_SEND_TIME: Final = True
 # Replies do not say the assistant's name aloud: an Echo with microWakeWord hears itself and wakes.
 DEFAULT_AVOID_NAME: Final = True
+# Stop speaking after this many characters of a reply. 0 = no limit (default): a long answer is
+# a prompt problem to fix with the voice instruction, not a place to cut audio mid-thought.
+DEFAULT_MAX_SPOKEN_CHARS: Final = 0
 DEFAULT_SCREEN_ACTIVITY: Final = ACTIVITY_PROFILE
 DEFAULT_ACTIVITY_PORT: Final = 8660
 
@@ -70,6 +74,7 @@ DEFAULT_OPTIONS: Final = {
     CONF_WORKING_PHRASE: DEFAULT_WORKING_PHRASE,
     CONF_SEND_TIME: DEFAULT_SEND_TIME,
     CONF_AVOID_NAME: DEFAULT_AVOID_NAME,
+    CONF_MAX_SPOKEN_CHARS: DEFAULT_MAX_SPOKEN_CHARS,
     CONF_SCREEN_ACTIVITY: DEFAULT_SCREEN_ACTIVITY,
     CONF_ACTIVITY_PORT: DEFAULT_ACTIVITY_PORT,
 }
@@ -80,6 +85,9 @@ HEADER_SESSION_KEY: Final = "X-Hermes-Session-Key"
 HEADER_COMPLETED: Final = "X-Hermes-Completed"
 HEADER_ERROR: Final = "X-Hermes-Error"
 MAX_HEADER_LEN: Final = 256
+
+# Said when the speech budget (max_spoken_chars) runs out, so a cut reply does not just stop.
+MAX_SPOKEN_CHARS_NOTICE: Final = "That is all for now."
 
 STORAGE_VERSION: Final = 1
 STORAGE_KEY_PREFIX: Final = "hermes_voice.device_windows"
