@@ -6,6 +6,7 @@ import aiohttp
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.hermes_voice.const import (
@@ -15,6 +16,7 @@ from custom_components.hermes_voice.const import (
     CONF_IDLE_RESET_MINUTES,
     CONF_MODEL,
     CONF_SESSION_MODE,
+    CONF_TIMEOUT_MESSAGE,
     DEFAULT_OPTIONS,
     DOMAIN,
     SESSION_PER_DEVICE,
@@ -136,14 +138,23 @@ async def test_user_flow_invalid_url(hass: HomeAssistant) -> None:
     assert r["errors"] == {CONF_BASE_URL: "invalid_url"}
 
 
-async def test_options_flow(hass: HomeAssistant, mock_models: AiohttpClientMocker) -> None:
-    """Options are saved and the entry reloads."""
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_options_flow(hass: HomeAssistant, mock_models: AiohttpClientMocker, legacy: bool) -> None:
+    """Options are saved; editing a legacy entry does not opt in to the new prompt."""
     entry = make_entry()
     entry.add_to_hass(hass)
+    if legacy:
+        hass.config_entries.async_update_entry(
+            entry, options={k: v for k, v in entry.options.items() if k != CONF_TIMEOUT_MESSAGE}
+        )
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     r = await hass.config_entries.options.async_init(entry.entry_id)
     assert r["type"] is FlowResultType.FORM
+    timeout_field = next(k for k in r["data_schema"].schema if k.schema == CONF_TIMEOUT_MESSAGE)
+    assert timeout_field.description["suggested_value"] == (
+        "" if legacy else DEFAULT_OPTIONS[CONF_TIMEOUT_MESSAGE]
+    )
     r = await hass.config_entries.options.async_configure(
         r["flow_id"],
         {

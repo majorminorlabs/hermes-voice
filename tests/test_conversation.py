@@ -18,6 +18,7 @@ from custom_components.hermes_voice.const import (
     CONF_IDLE_RESET_MINUTES,
     CONF_SEND_TIME,
     CONF_SESSION_MODE,
+    CONF_STREAM,
     CONF_TIMEOUT_MESSAGE,
     CONF_USER_KEY,
     CONF_VOICE_CLEANUP,
@@ -286,20 +287,18 @@ async def test_error_paths_speak_fallback(
     assert KEY not in caplog.text
 
 
+@pytest.mark.parametrize("stream", [False, True])
 async def test_timeout_speaks_timeout_message(
-    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, caplog: pytest.LogCaptureFixture, stream: bool
 ) -> None:
-    """A timeout says the answer is still coming, not that the brain is unreachable.
-
-    "Try again in a minute" wrongly implies an outage when the turn merely ran long, which is
-    exactly what a slow tool turn looks like to the user.
-    """
-    await _setup(hass, aioclient_mock)
+    """An Assist turn says it took too long without assuming the server is still working."""
+    await _setup(hass, aioclient_mock, {CONF_STREAM: stream})
     aioclient_mock.post(CHAT, **ERROR_CASES["timeout"])
     result = await _say(hass, "hello")
     assert _speech(result) == DEFAULT_TIMEOUT_MESSAGE
     assert _speech(result) != DEFAULT_FALLBACK_MESSAGE
     assert "Hermes turn failed (timeout" in caplog.text
+    assert _chat_calls(aioclient_mock)[-1][0]["stream"] is stream
 
 
 async def test_custom_timeout_message(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:

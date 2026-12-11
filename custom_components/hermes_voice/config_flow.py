@@ -174,6 +174,8 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(data={**DEFAULT_OPTIONS, **user_input})
         current = {**DEFAULT_OPTIONS, **self.config_entry.options}
+        # Older entries keep their existing fallback even when unrelated options are edited.
+        current[CONF_TIMEOUT_MESSAGE] = self.config_entry.options.get(CONF_TIMEOUT_MESSAGE, "")
         schema = vol.Schema(
             {
                 vol.Required(CONF_SESSION_MODE): SelectSelector(
