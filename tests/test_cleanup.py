@@ -54,6 +54,9 @@ def test_only_code_returns_empty() -> None:
         ("Hermes' tools and Hermes\u2019s memory.", "The agent's tools and the agent's memory."),
         ("Thermes and Hermesian stay.", "Thermes and Hermesian stay."),
         ("وكيل هيرميس جاهز الآن.", "الوكيل جاهز الآن."),
+        ("الوكيل هيرميس جاهز.", "الوكيل جاهز."),
+        ("هيرمس هنا.", "الوكيل هنا."),
+        ("الهرمسية قديمة.", "الهرمسية قديمة."),
     ],
 )
 def test_wake_word_not_spoken(text: str, spoken: str) -> None:

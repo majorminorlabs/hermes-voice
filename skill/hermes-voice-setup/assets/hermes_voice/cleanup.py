@@ -104,7 +104,9 @@ _NAME_SWAPS = (
     (re.compile(r"\bhermes agent\b", re.IGNORECASE), "the agent"),
     (re.compile(r"\bhermes(?:['\u2019]s|['\u2019])", re.IGNORECASE), "the agent's"),
     (re.compile(r"\bhermes\b", re.IGNORECASE), "the agent"),
-    (re.compile(r"(?:وكيل\s+)?(?:هيرميس|هيرمس|هرمس)"), "الوكيل"),
+    # Arabic: "Hermes", "agent Hermes" and "the agent Hermes" become "the agent". Whole words only, so a
+    # longer word that contains the name is left alone.
+    (re.compile(r"(?<!\w)(?:ال)?(?:وكيل\s+)?(?:هيرميس|هيرمس|هرمس)(?!\w)"), "الوكيل"),
 )
 
 
