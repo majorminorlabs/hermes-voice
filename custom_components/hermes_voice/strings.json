@@ -59,7 +59,7 @@
           "voice_cleanup": "Strip markdown, code, links, emoji and tables before text-to-speech.",
           "voice_instruction": "Added as a system message on every turn. It does not replace the profile's SOUL.md personality.",
           "fallback_message": "Spoken instead of raw error text when Hermes is rate limited, slow or unreachable.",
-          "timeout_message": "Spoken instead when the turn ran longer than Timeout. Words to the effect of the answer still coming, rather than an outage.",
+          "timeout_message": "Spoken instead of the fallback when Hermes takes longer than Timeout, so a slow answer does not sound like an outage.",
           "stream": "Start speaking while Hermes is still writing (needs a text-to-speech engine that supports streaming, such as Piper via Wyoming).",
           "working_phrase": "Said when Hermes starts a tool (web search, ...) before saying anything else, so a slow answer does not start with silence. Leave empty to turn off. Needs Stream replies.",
           "send_time": "Adds Home Assistant's local date and time to the system message on every turn, so Hermes can answer \"what time is it?\" and date questions. Hermes has no clock of its own.",

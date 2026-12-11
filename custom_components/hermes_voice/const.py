@@ -50,7 +50,7 @@ DEFAULT_VOICE_INSTRUCTION: Final = (
 DEFAULT_FALLBACK_MESSAGE: Final = "I can't reach my brain right now, try again in a minute."
 # Spoken when the turn took longer than the configured timeout. Deliberately different from the
 # default above so a timeout is not mistaken for a provider failure: it is the assistant being slow.
-DEFAULT_TIMEOUT_MESSAGE: Final = "I'm still thinking about that one, love. Ask me again in a moment."
+DEFAULT_TIMEOUT_MESSAGE: Final = "That is taking longer than usual. Ask me again in a moment."
 DEFAULT_TIMEOUT: Final = 30
 DEFAULT_STREAM: Final = True
 # Spoken when Hermes starts a tool (web search, ...) before it has said anything.
