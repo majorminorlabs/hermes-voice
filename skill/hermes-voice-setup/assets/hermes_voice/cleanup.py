@@ -72,7 +72,7 @@ def clean_for_voice(text: str, unsay_name: bool = True) -> str:
     for line in sentences:
         if not line:
             continue
-        if out and out[-1][-1:] not in ".!?:;,":
+        if out and out[-1][-1:] not in ".!?:;,؟؛،":
             out[-1] += "."
         out.append(line)
     text = " ".join(out)
@@ -82,8 +82,8 @@ def clean_for_voice(text: str, unsay_name: bool = True) -> str:
     text = _EMOJI.sub("", text)
     text = text.replace("|", " ")
     text = _SPACES.sub(" ", text)
-    text = re.sub(r"\s+([.,!?;:])", r"\1", text)
-    text = re.sub(r"([.!?])\.+", r"\1", text)
+    text = re.sub(r"\s+([.,!?;:؟؛،])", r"\1", text)
+    text = re.sub(r"([.!?؟])\.+", r"\1", text)
     return unsay_wake_word(text.strip()) if unsay_name else text.strip()
 
 
@@ -104,6 +104,9 @@ _NAME_SWAPS = (
     (re.compile(r"\bhermes agent\b", re.IGNORECASE), "the agent"),
     (re.compile(r"\bhermes(?:['\u2019]s|['\u2019])", re.IGNORECASE), "the agent's"),
     (re.compile(r"\bhermes\b", re.IGNORECASE), "the agent"),
+    # Arabic: "Hermes", "agent Hermes" and "the agent Hermes" become "the agent". Whole words only, so a
+    # longer word that contains the name is left alone.
+    (re.compile(r"(?<!\w)(?:ال)?(?:وكيل\s+)?(?:هيرميس|هيرمس|هرمس)(?!\w)"), "الوكيل"),
 )
 
 
@@ -113,7 +116,7 @@ def unsay_wake_word(text: str) -> str:
         text = pattern.sub(spoken, text)
     # "the agent" at the start of a sentence gets its capital back.
     return re.sub(
-        r"(^|[.!?]\s+)(the (?:agent|voice setup|wake word))",
+        r"(^|[.!?؟]\s+)(the (?:agent|voice setup|wake word))",
         lambda m: m.group(1) + m.group(2)[0].upper() + m.group(2)[1:],
         text,
     )
@@ -121,7 +124,7 @@ def unsay_wake_word(text: str) -> str:
 
 # Sentence ends and paragraph breaks. Single line breaks are left to clean_for_voice, which
 # joins list items and table rows into sentences.
-_BOUNDARY = re.compile(r"[.!?](?=\s)|\n\s*\n")
+_BOUNDARY = re.compile(r"[.!?؟](?=\s)|\n\s*\n")
 
 
 class VoiceChunker:
@@ -141,7 +144,7 @@ class VoiceChunker:
 
     def _emit(self, text: str) -> str:
         cleaned = clean_for_voice(text, self._unsay_name)
-        if cleaned and text.rstrip(" \t").endswith("\n") and cleaned[-1] not in ".!?:;,":
+        if cleaned and text.rstrip(" \t").endswith("\n") and cleaned[-1] not in ".!?:;,؟؛،":
             cleaned += "."  # a heading or list item before a paragraph break
         return cleaned
 
