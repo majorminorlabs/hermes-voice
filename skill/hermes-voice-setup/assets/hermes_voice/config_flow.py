@@ -44,6 +44,7 @@ from .const import (
     CONF_SESSION_MODE,
     CONF_STREAM,
     CONF_TIMEOUT,
+    CONF_TIMEOUT_MESSAGE,
     CONF_USER_KEY,
     CONF_VOICE_CLEANUP,
     CONF_VOICE_INSTRUCTION,
@@ -173,6 +174,8 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(data={**DEFAULT_OPTIONS, **user_input})
         current = {**DEFAULT_OPTIONS, **self.config_entry.options}
+        # Older entries keep their existing fallback even when unrelated options are edited.
+        current[CONF_TIMEOUT_MESSAGE] = self.config_entry.options.get(CONF_TIMEOUT_MESSAGE, "")
         schema = vol.Schema(
             {
                 vol.Required(CONF_SESSION_MODE): SelectSelector(
@@ -207,6 +210,7 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
                     TextSelectorConfig(multiline=True)
                 ),
                 vol.Required(CONF_FALLBACK_MESSAGE): str,
+                vol.Optional(CONF_TIMEOUT_MESSAGE, default=""): str,
                 vol.Required(CONF_TIMEOUT): NumberSelector(
                     NumberSelectorConfig(
                         min=5, max=300, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="s"

@@ -19,6 +19,11 @@ if ! diff -rq -x __pycache__ "$ROOT/custom_components/hermes_voice" "$ASSETS/her
   echo "skill assets are out of date: run tools/sync_skill_assets.sh" >&2
   exit 1
 fi
+# Home Assistant shows translations/en.json; strings.json is its source and must not drift from it.
+if ! cmp -s "$ROOT/custom_components/hermes_voice/strings.json" "$ROOT/custom_components/hermes_voice/translations/en.json"; then
+  echo "translations/en.json differs from strings.json: copy strings.json over it" >&2
+  exit 1
+fi
 # The screen page's script: a syntax error there blanks the screen and no Python test would notice.
 if command -v node >/dev/null; then
   node --check "$ROOT/custom_components/hermes_voice/screen/app.js"
