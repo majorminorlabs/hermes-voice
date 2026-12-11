@@ -170,6 +170,8 @@ async def test_options_flow(hass: HomeAssistant, mock_models: AiohttpClientMocke
     assert entry.options["send_time"] is False
     assert entry.options["screen_activity"] == "all"
     assert entry.options["avoid_name"] is False
+    # Left out of the form (a cleared text field): saved empty, so timeouts speak the fallback.
+    assert entry.options["timeout_message"] == ""
 
 
 async def test_reauth(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:

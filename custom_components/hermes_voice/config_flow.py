@@ -53,7 +53,6 @@ from .const import (
     DEFAULT_DISPLAY_NAME,
     DEFAULT_OPTIONS,
     DEFAULT_SCREEN_ACTIVITY,
-    DEFAULT_TIMEOUT_MESSAGE,
     DOMAIN,
     LOGGER,
     SESSION_MODES,
@@ -209,7 +208,7 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
                     TextSelectorConfig(multiline=True)
                 ),
                 vol.Required(CONF_FALLBACK_MESSAGE): str,
-                vol.Optional(CONF_TIMEOUT_MESSAGE, default=DEFAULT_TIMEOUT_MESSAGE): str,
+                vol.Optional(CONF_TIMEOUT_MESSAGE, default=""): str,
                 vol.Required(CONF_TIMEOUT): NumberSelector(
                     NumberSelectorConfig(
                         min=5, max=300, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="s"
