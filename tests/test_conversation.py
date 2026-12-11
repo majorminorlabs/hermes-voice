@@ -313,6 +313,21 @@ async def test_custom_timeout_message(hass: HomeAssistant, aioclient_mock: Aioht
     assert _speech(await _say(hass, "hello")) == "Still thinking."
 
 
+@pytest.mark.parametrize("stored", [None, "", "   "])
+async def test_timeout_without_message_uses_fallback(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, stored: str | None
+) -> None:
+    """An entry from before the option, or an empty message, speaks the entry's own fallback on a timeout."""
+    entry = await _setup(hass, aioclient_mock, {CONF_FALLBACK_MESSAGE: "Das Gehirn ist offline."})
+    options = {k: v for k, v in entry.options.items() if k != CONF_TIMEOUT_MESSAGE}
+    if stored is not None:
+        options[CONF_TIMEOUT_MESSAGE] = stored
+    hass.config_entries.async_update_entry(entry, options=options)
+    await hass.async_block_till_done()
+    aioclient_mock.post(CHAT, exc=TimeoutError())
+    assert _speech(await _say(hass, "hello")) == "Das Gehirn ist offline."
+
+
 async def test_custom_fallback_message(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """The fallback text is configurable."""
     await _setup(hass, aioclient_mock, {CONF_FALLBACK_MESSAGE: "Brain offline."})

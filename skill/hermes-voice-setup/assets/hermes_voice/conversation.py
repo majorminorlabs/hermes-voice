@@ -236,7 +236,11 @@ class HermesConversationEntity(conversation.ConversationEntity):
         an unreachable or misconfigured brain: "try again in a minute" wrongly implies an outage.
         """
         if isinstance(err, HermesTimeoutError):
-            return self._opt(CONF_TIMEOUT_MESSAGE)
+            # Read from the options only: an entry from before this option keeps its own (perhaps translated)
+            # fallback until its options are saved again. An empty message never makes a turn silent.
+            said = str(self.entry.options.get(CONF_TIMEOUT_MESSAGE) or "").strip()
+            if said:
+                return said
         return self._opt(CONF_FALLBACK_MESSAGE)
 
     async def _stream_deltas(
