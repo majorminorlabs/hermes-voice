@@ -365,10 +365,21 @@ project ships one for "Hey Hermes" (`hey_hermes.tflite` + `hey_hermes.json`, in 
    longer offered and the wake word slot is left empty, so the Echo answers to nothing until you pick
    **Hey Hermes**.
 
-Switching engines turns off "Alexa" on that Echo, so other Echos in the house stop competing with it. If it
-misses you or wakes on its own, adjust the threshold (higher = fewer false wakes). The training pipeline is
-in `wakeword/` in the repository. echo-dot-assist's own notes:
+Switching engines turns off "Alexa" on that Echo, so other Echos in the house stop competing with it. The training
+pipeline is in `wakeword/` in the repository. echo-dot-assist's own notes:
 https://github.com/Gamer92000/echo-dot-assist/blob/main/docs/GUIDE.md#wake-word
+
+### Tuning the wake-word threshold
+
+0.92 is the value the bundled model was evaluated at, not a value every unit needs. On at least one real Echo
+Dot 2, 0.92 missed most attempts at "Hey Hermes" from a normal speaking distance; lowering it to around
+**0.70–0.80** made it respond reliably ([issue #6](https://github.com/majorminorlabs/hermes-voice/issues/6)).
+Lower = wakes more easily (and more often by accident); higher = fewer false wakes, at the cost of missing
+genuine attempts.
+
+To change it: open the Echo's settings page (step 1 above) → **Wake word** → the "Hey Hermes" model → **Threshold**.
+If your Echo rarely wakes, try 0.70–0.80 first and adjust from there by ear; if it wakes on its own, raise it
+instead.
 
 ## Other Assist satellites
 
