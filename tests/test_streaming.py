@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 import json
 from typing import Any
 
@@ -12,11 +13,13 @@ import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.hermes_voice.cleanup import VoiceChunker
+from custom_components.hermes_voice.client import HermesClient, HermesTimeoutError, ToolEvent
 from custom_components.hermes_voice.const import (
     CONF_STREAM,
     CONF_VOICE_CLEANUP,
     CONF_WORKING_PHRASE,
     DEFAULT_FALLBACK_MESSAGE,
+    DEFAULT_TIMEOUT_MESSAGE,
     DEFAULT_WORKING_PHRASE,
 )
 
@@ -209,6 +212,23 @@ async def test_error_after_text_keeps_text(hass: HomeAssistant, aioclient_mock: 
         headers=SSE,
     )
     assert _assistant_text(hass, await _say(hass)) == f"Checking now. {DEFAULT_FALLBACK_MESSAGE}"
+
+
+async def test_timeout_while_waiting_for_tool(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mid-stream timeout gives Assist useful speech even if a Hermes tool was in flight."""
+    await _setup(hass, aioclient_mock)
+
+    async def timed_out_stream(_self: HermesClient, **_request: Any) -> AsyncIterator[ToolEvent]:
+        yield ToolEvent(tool_call_id="c1", tool="web_search", label="weather Dallas", running=True)
+        raise HermesTimeoutError("test timeout during tool")
+
+    monkeypatch.setattr(HermesClient, "async_chat_stream", timed_out_stream)
+    result = await _say(hass)
+    assert _speech(result).endswith(DEFAULT_TIMEOUT_MESSAGE)
+    assert DEFAULT_WORKING_PHRASE in _assistant_text(hass, result)
+    assert DEFAULT_FALLBACK_MESSAGE not in _assistant_text(hass, result)
 
 
 async def test_length_after_text_keeps_text(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
