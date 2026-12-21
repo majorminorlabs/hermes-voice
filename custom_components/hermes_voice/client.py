@@ -65,9 +65,27 @@ def _raise_if_provider_failure(text: str) -> None:
         raise HermesAgentError("provider authentication failed (check the profile's model login)")
 
 
-def _looks_rate_limited(text: str | None) -> bool:
-    low = (text or "").lower()
+def _looks_rate_limited(text: object) -> bool:
+    low = text.lower() if isinstance(text, str) else ""
     return any(marker in low for marker in _RATE_LIMIT_MARKERS)
+
+
+def _text_content(content: Any) -> str:
+    """Message content as plain text.
+
+    OpenAI allows content to be a string or a list of content parts; Hermes
+    passes provider replies through, so join the text parts instead of
+    crashing on a list.
+    """
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(
+            part.get("text") or ""
+            for part in content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+    return ""
 
 
 @dataclass(slots=True)
@@ -161,7 +179,12 @@ class HermesClient:
             raise HermesTimeoutError("timeout listing models") from err
         except (aiohttp.ClientError, ValueError) as err:
             raise HermesConnectionError(str(err)) from err
-        return [m["id"] for m in data.get("data", []) if isinstance(m, dict) and "id" in m]
+        if not isinstance(data, dict):
+            raise HermesConnectionError("unexpected response listing models")
+        rows = data.get("data", [])
+        if not isinstance(rows, list):
+            raise HermesConnectionError("unexpected response listing models")
+        return [m["id"] for m in rows if isinstance(m, dict) and "id" in m]
 
     async def async_get_json(self, path: str, request_timeout: float = 5) -> Any:
         """GET a read-only path on the gateway root (``/api/jobs``, ...), or a full URL with the same key."""
@@ -272,17 +295,23 @@ class HermesClient:
                         continue
                     if event:
                         continue  # other Hermes events (status, approval) are not spoken
-                    choices = frame.get("choices") or [{}]
-                    choice = choices[0] if isinstance(choices[0], dict) else {}
-                    delta = choice.get("delta") or {}
-                    finish = choice.get("finish_reason")
+                    try:
+                        choices = frame.get("choices") or [{}]
+                        choice = choices[0] if isinstance(choices[0], dict) else {}
+                        delta = choice.get("delta") or {}
+                        finish = choice.get("finish_reason")
+                    except (KeyError, IndexError, TypeError, AttributeError) as err:
+                        # Same as the JSON path (_reply_from_json): a frame that
+                        # is not shaped like a chat completion chunk fails the
+                        # turn instead of raising a raw exception.
+                        raise HermesAgentError("malformed response") from err
                     if finish is not None:
                         # Same failure check as the JSON path: only a failed run
                         # (hermes.failed, or finish_reason "error") fails the turn.
                         # A benign finish such as "length" keeps the text already
                         # streamed instead of discarding it as a failure.
                         _raise_if_failed(frame.get("hermes") or {}, finish, frame.get("error"), hermes_error)
-                    text = delta.get("content") if isinstance(delta, dict) else None
+                    text = _text_content(delta.get("content")) if isinstance(delta, dict) else None
                     if text:
                         if not got_text:
                             _raise_if_provider_failure(text)
@@ -338,7 +367,7 @@ class HermesClient:
             data = {}
         try:
             choice = data["choices"][0]
-            text = choice["message"].get("content") or ""
+            text = _text_content(choice["message"].get("content"))
             finish_reason = choice.get("finish_reason")
         except (KeyError, IndexError, TypeError, AttributeError) as err:
             raise HermesAgentError("malformed response") from err

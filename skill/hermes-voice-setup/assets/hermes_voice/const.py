@@ -19,6 +19,7 @@ CONF_USER_KEY: Final = "user_key"
 CONF_VOICE_CLEANUP: Final = "voice_cleanup"
 CONF_VOICE_INSTRUCTION: Final = "voice_instruction"
 CONF_FALLBACK_MESSAGE: Final = "fallback_message"
+CONF_TIMEOUT_MESSAGE: Final = "timeout_message"
 CONF_TIMEOUT: Final = "timeout"
 CONF_STREAM: Final = "stream"
 CONF_WORKING_PHRASE: Final = "working_phrase"
@@ -47,6 +48,9 @@ DEFAULT_VOICE_INSTRUCTION: Final = (
     "spoken sentences, without lists, markdown, links or emoji."
 )
 DEFAULT_FALLBACK_MESSAGE: Final = "I can't reach my brain right now, try again in a minute."
+# Spoken when the turn took longer than the configured timeout. Deliberately different from the
+# default above so a timeout is not mistaken for a provider failure: it is the assistant being slow.
+DEFAULT_TIMEOUT_MESSAGE: Final = "That is taking longer than usual. Ask me again in a moment."
 DEFAULT_TIMEOUT: Final = 30
 DEFAULT_STREAM: Final = True
 # Spoken when Hermes starts a tool (web search, ...) before it has said anything.
@@ -65,6 +69,7 @@ DEFAULT_OPTIONS: Final = {
     CONF_VOICE_CLEANUP: DEFAULT_VOICE_CLEANUP,
     CONF_VOICE_INSTRUCTION: DEFAULT_VOICE_INSTRUCTION,
     CONF_FALLBACK_MESSAGE: DEFAULT_FALLBACK_MESSAGE,
+    CONF_TIMEOUT_MESSAGE: DEFAULT_TIMEOUT_MESSAGE,
     CONF_TIMEOUT: DEFAULT_TIMEOUT,
     CONF_STREAM: DEFAULT_STREAM,
     CONF_WORKING_PHRASE: DEFAULT_WORKING_PHRASE,

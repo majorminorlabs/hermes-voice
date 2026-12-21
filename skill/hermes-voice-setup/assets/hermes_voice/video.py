@@ -17,9 +17,7 @@ VIDEO_IDLE = 300.0  # seconds without a turn before video mode ends by itself
 NUDGE = 3  # replies in a row without the camera before the screen asks "done with the camera?"
 LOOK_TOOL = "look"  # Hermes Eye's tool (extras/eye), called mcp__<server>__look by Hermes
 
-_FILLER = re.compile(
-    r"^(?:(?:ok(?:ay)?|alright|all right|hey|hermes|please|and|so|now|um|uh|yes|yeah|no)\s+)+"
-)
+_FILLER = re.compile(r"^(?:ok(?:ay)?|alright|all right|hey|hermes|please|and|so|now|um|uh|yes|yeah|no)\s+")
 _CAMERA = r"(?:the )?(?:camera|video)"
 COMMANDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
@@ -34,7 +32,7 @@ COMMANDS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "off",
         re.compile(
             rf"^(?:stop|end|close|exit|quit|turn off|switch off|hang up)(?: the)? (?:video(?: mode| chat| call)?|camera)|"
-            rf"{_CAMERA} off|(?:were |i am |im )?done with {_CAMERA}|no more video|hang up$"
+            rf"{_CAMERA} off|(?:were |i am |im )?done with {_CAMERA}|no (?:more )?(?:the )?(?:video(?: mode| chat| call)?|camera)|hang up$"
         ),
     ),
     (
@@ -56,12 +54,21 @@ def parse_command(text: str) -> str | None:
     t = re.sub("['\u2019]", "", text.lower())
     t = re.sub(r"[^\w\s]", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
-    t = _FILLER.sub("", t)
     t = re.sub(r"\s+(?:please|now)$", "", t).strip()
-    for action, pattern in COMMANDS:
-        if pattern.fullmatch(t):
-            return action
-    return None
+    # Try the words as said, then drop one leading discourse word at a time. The filler strip
+    # used to eat a whole run at once, so a command starting with a filler word ("no more video")
+    # could never match: "no" was stripped before the off pattern ever saw it.
+    # A leading "no" can introduce "stop video", but must never enable or keep video on.
+    negated = False
+    while True:
+        for action, pattern in COMMANDS:
+            if pattern.fullmatch(t):
+                return "off" if negated else action
+        stripped = _FILLER.sub("", t)
+        if stripped == t:
+            return None
+        negated = negated or t.startswith("no ")
+        t = stripped
 
 
 def is_look(tool: str) -> bool:
