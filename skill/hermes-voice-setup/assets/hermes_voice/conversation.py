@@ -26,6 +26,7 @@ from .const import (
     CONF_SESSION_MODE,
     CONF_STREAM,
     CONF_TIMEOUT,
+    CONF_TIMEOUT_MESSAGE,
     CONF_USER_KEY,
     CONF_VOICE_CLEANUP,
     CONF_VOICE_INSTRUCTION,
@@ -192,7 +193,7 @@ class HermesConversationEntity(conversation.ConversationEntity):
         except HermesError as err:
             self._log_failure(err, session_id)
             screen.error(err)
-            text = self._opt(CONF_FALLBACK_MESSAGE)
+            text = self._failure_message(err)
         screen.done()
 
         chat_log.async_add_assistant_content_without_tools(
@@ -227,6 +228,16 @@ class HermesConversationEntity(conversation.ConversationEntity):
             else type(err).__name__
         )
         LOGGER.warning("Hermes turn failed (%s, session %s): %s", kind, session_id, err)
+
+    def _failure_message(self, err: HermesError) -> str:
+        """Pick what to say for this failure.
+
+        A timeout means the assistant was too slow, which is worth telling the user differently from
+        an unreachable or misconfigured brain: "try again in a minute" wrongly implies an outage.
+        """
+        if isinstance(err, HermesTimeoutError):
+            return self._opt(CONF_TIMEOUT_MESSAGE)
+        return self._opt(CONF_FALLBACK_MESSAGE)
 
     async def _stream_deltas(
         self, request: dict[str, Any], session_id: str, screen: _Screen
@@ -315,7 +326,7 @@ class HermesConversationEntity(conversation.ConversationEntity):
             screen.error(err)
             for d in assistant():
                 yield d
-            yield say(self._opt(CONF_FALLBACK_MESSAGE))
+            yield say(self._failure_message(err))
         if not answer_text:
             # The turn must end with something to say (e.g. Hermes stopped right after a tool).
             for d in assistant():

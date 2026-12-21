@@ -18,10 +18,12 @@ from custom_components.hermes_voice.const import (
     CONF_IDLE_RESET_MINUTES,
     CONF_SEND_TIME,
     CONF_SESSION_MODE,
+    CONF_TIMEOUT_MESSAGE,
     CONF_USER_KEY,
     CONF_VOICE_CLEANUP,
     CONF_VOICE_INSTRUCTION,
     DEFAULT_FALLBACK_MESSAGE,
+    DEFAULT_TIMEOUT_MESSAGE,
     DEFAULT_VOICE_INSTRUCTION,
     SESSION_PER_DEVICE,
 )
@@ -271,11 +273,11 @@ ERROR_CASES = {
 }
 
 
-@pytest.mark.parametrize("case", list(ERROR_CASES))
+@pytest.mark.parametrize("case", [c for c in ERROR_CASES if c != "timeout"])
 async def test_error_paths_speak_fallback(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, case: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Every failure speaks the fallback, never raw error text."""
+    """Non-timeout failures speak the fallback, never raw error text."""
     await _setup(hass, aioclient_mock)
     aioclient_mock.post(CHAT, **ERROR_CASES[case])
     result = await _say(hass, "hello")
@@ -284,10 +286,37 @@ async def test_error_paths_speak_fallback(
     assert KEY not in caplog.text
 
 
+async def test_timeout_speaks_timeout_message(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A timeout says the answer is still coming, not that the brain is unreachable.
+
+    "Try again in a minute" wrongly implies an outage when the turn merely ran long, which is
+    exactly what a slow tool turn looks like to the user.
+    """
+    await _setup(hass, aioclient_mock)
+    aioclient_mock.post(CHAT, **ERROR_CASES["timeout"])
+    result = await _say(hass, "hello")
+    assert _speech(result) == DEFAULT_TIMEOUT_MESSAGE
+    assert _speech(result) != DEFAULT_FALLBACK_MESSAGE
+    assert "Hermes turn failed (timeout" in caplog.text
+
+
+async def test_custom_timeout_message(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """The timeout text is configurable independently of the generic fallback."""
+    await _setup(
+        hass,
+        aioclient_mock,
+        {CONF_FALLBACK_MESSAGE: "Brain offline.", CONF_TIMEOUT_MESSAGE: "Still thinking."},
+    )
+    aioclient_mock.post(CHAT, exc=TimeoutError())
+    assert _speech(await _say(hass, "hello")) == "Still thinking."
+
+
 async def test_custom_fallback_message(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """The fallback text is configurable."""
     await _setup(hass, aioclient_mock, {CONF_FALLBACK_MESSAGE: "Brain offline."})
-    aioclient_mock.post(CHAT, exc=TimeoutError())
+    aioclient_mock.post(CHAT, status=401, json={"error": {"message": "bad key"}})
     assert _speech(await _say(hass, "hello")) == "Brain offline."
 
 
