@@ -235,3 +235,7 @@ Docs: [architecture](docs/architecture.md) · [voice profile](docs/voice-profile
 
 The code is [MIT-licensed](LICENSE). The bundled `hey_hermes.tflite` wake word model is for
 [non-commercial use only](wakeword/model/MODEL_NOTICE.md).
+
+## Related projects
+
+[cairn](https://github.com/majorminorlabs/cairn-os) · [Talaria](https://github.com/majorminorlabs/tools-talaria) · [All projects](https://github.com/majorminorlabs/majorminorlabs)
