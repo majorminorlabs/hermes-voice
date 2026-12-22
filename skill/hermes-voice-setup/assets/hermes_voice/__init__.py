@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, llm
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -35,6 +36,11 @@ type HermesConfigEntry = ConfigEntry[HermesRuntimeData]
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up what all entries share: the screen feed (docs/show-screen.md)."""
+    if (MAJOR_VERSION, MINOR_VERSION) < (2026, 10) or not hasattr(llm, "ToolResult"):
+        logging.getLogger(__name__).error(
+            "Hermes Voice requires Home Assistant 2026.10.0 or newer with llm.ToolResult"
+        )
+        return False
     await async_setup_screen(hass)
     return True
 

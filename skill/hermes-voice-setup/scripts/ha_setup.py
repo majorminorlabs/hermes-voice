@@ -17,6 +17,7 @@ import argparse
 import filecmp
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -47,15 +48,13 @@ def ha_version_at_least(current: str, minimum: str) -> bool:
     """True when ``current`` (e.g. '2026.9.2') is >= ``minimum`` (e.g. '2026.10.0')."""
 
     def key(v: str) -> tuple[int, ...]:
-        parts: list[int] = []
-        for piece in v.strip().split("."):
-            digits = "".join(ch for ch in piece if ch.isdigit())
-            parts.append(int(digits) if digits else 0)
-        return tuple(parts)
+        match = re.fullmatch(r"(\d+)\.(\d+)(?:\.(\d+))?((?:a|b|rc|\.dev)\d+)?", v.strip())
+        if not match:
+            return ()
+        major, minor, patch, prerelease = match.groups()
+        return int(major), int(minor), int(patch or 0), int(not prerelease)
 
-    ck, mk = key(current), key(minimum)
-    width = max(len(ck), len(mk))
-    return (ck + (0,) * (width - len(ck))) >= (mk + (0,) * (width - len(mk)))
+    return key(current) >= key(minimum)
 
 
 def local_health_url(base_url: str, env: dict[str, str]) -> str:
@@ -278,7 +277,7 @@ def main() -> None:
         status, cfg = http("GET", ha + "/api/config", token=token)
         ha_version = (cfg or {}).get("version") if status == 200 and isinstance(cfg, dict) else None
         if not ha_version:
-            say("[warn] could not read the HA version (GET /api/config); continuing")
+            die("Could not verify the HA version (GET /api/config). Check access and re-run.")
         elif not ha_version_at_least(str(ha_version), MIN_HA_VERSION):
             die(f"Home Assistant {ha_version} is too old: hermes_voice requires {MIN_HA_VERSION} "
                 "or newer (llm.ToolResult was added in 2026.10). Upgrade HA and re-run.")

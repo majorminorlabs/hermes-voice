@@ -231,3 +231,14 @@ async def test_unfinished_flow_does_not_block(
     )
     assert r["type"] is FlowResultType.CREATE_ENTRY
     assert not hass.config_entries.flow.async_progress()  # the unfinished one was aborted
+
+
+async def test_unsupported_core_stops_before_screen_setup(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from custom_components import hermes_voice
+
+    monkeypatch.setattr(hermes_voice, "MAJOR_VERSION", 2026)
+    monkeypatch.setattr(hermes_voice, "MINOR_VERSION", 9)
+    assert not await hermes_voice.async_setup(hass, {})
+    assert "requires Home Assistant 2026.10.0" in caplog.text

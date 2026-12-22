@@ -56,6 +56,7 @@ def test_restart_targets_configured_home_assistant(
     monkeypatch.setattr(setup, "docker", docker)
     calls = []
     restarted = False
+    version = "2026.10.4"
 
     def http(method: str, url: str, **kwargs: object) -> tuple[int, object]:
         nonlocal restarted
@@ -68,12 +69,19 @@ def test_restart_targets_configured_home_assistant(
         if url.endswith("/api/onboarding") or url.endswith("/api/config/config_entries/entry"):
             return 200, []
         if method == "GET" and url.endswith("/api/config"):
-            return 200, {"version": "2026.10.4"}  # satisfies the minimum-version check
+            return 200, {"version": version}  # satisfies the minimum-version check
         if method == "GET" and url.endswith("/api/"):
             return 200, {}
         raise AssertionError(f"unexpected HTTP request {method} {url}")
 
     monkeypatch.setattr(setup, "http", http)
+    for unsupported in ("2026.9.9", "2026.10.0b1", "", "invalid"):
+        version = unsupported
+        with pytest.raises(SystemExit):
+            setup.main()
+        assert not (config / "custom_components").exists()
+        assert not any(method == "POST" for method, _, _ in calls)
+    version = "2026.10.4"
     # Stop after integration loading without creating an agent or calling a model.
     monkeypatch.setattr(setup, "act", lambda _: not restarted)
     if restart_status == 403:
