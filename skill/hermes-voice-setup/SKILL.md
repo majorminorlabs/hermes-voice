@@ -1,7 +1,7 @@
 ---
 name: hermes-voice-setup
 description: Turn one Hermes profile into a voice assistant through Home Assistant Assist (hermes_voice integration), with an Echo Dot or Echo Show as the speaker.
-version: 0.2.0
+version: 0.3.0
 author: hermes-voice contributors
 license: MIT
 platforms: [macos, linux]

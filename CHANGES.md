@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 — 2026-12-22
+
+- Requires Home Assistant 2026.10.0 or newer. Upgrade Home Assistant before installing.
+  The setup tool checks compatibility before copying files or starting services.
+- Camera commands respect negation. Assist distinguishes timeouts from other gateway
+  failures and handles malformed responses.
 
 - Spoken replies keep snake_case identifiers (`tool_call_id`, `file_name_here`). A single underscore is
   emphasis only at a word boundary, so text-to-speech no longer collapses a file name into one word.
