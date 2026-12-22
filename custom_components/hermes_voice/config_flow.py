@@ -38,18 +38,21 @@ from .const import (
     CONF_DISPLAY_NAME,
     CONF_FALLBACK_MESSAGE,
     CONF_IDLE_RESET_MINUTES,
+    CONF_MAX_SPOKEN_CHARS,
     CONF_MODEL,
     CONF_SCREEN_ACTIVITY,
     CONF_SEND_TIME,
     CONF_SESSION_MODE,
     CONF_STREAM,
     CONF_TIMEOUT,
+    CONF_TIMEOUT_MESSAGE,
     CONF_USER_KEY,
     CONF_VOICE_CLEANUP,
     CONF_VOICE_INSTRUCTION,
     CONF_WORKING_PHRASE,
     DEFAULT_ACTIVITY_PORT,
     DEFAULT_DISPLAY_NAME,
+    DEFAULT_MAX_SPOKEN_CHARS,
     DEFAULT_OPTIONS,
     DEFAULT_SCREEN_ACTIVITY,
     DOMAIN,
@@ -173,6 +176,8 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
         if user_input is not None:
             return self.async_create_entry(data={**DEFAULT_OPTIONS, **user_input})
         current = {**DEFAULT_OPTIONS, **self.config_entry.options}
+        # Older entries keep their existing fallback even when unrelated options are edited.
+        current[CONF_TIMEOUT_MESSAGE] = self.config_entry.options.get(CONF_TIMEOUT_MESSAGE, "")
         schema = vol.Schema(
             {
                 vol.Required(CONF_SESSION_MODE): SelectSelector(
@@ -192,6 +197,9 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
                 vol.Optional(CONF_STREAM, default=True): BooleanSelector(),
                 vol.Optional(CONF_WORKING_PHRASE, default=""): str,
                 vol.Optional(CONF_SEND_TIME, default=True): BooleanSelector(),
+                vol.Optional(CONF_MAX_SPOKEN_CHARS, default=DEFAULT_MAX_SPOKEN_CHARS): NumberSelector(
+                    NumberSelectorConfig(min=0, max=5000, step=10, mode=NumberSelectorMode.BOX)
+                ),
                 vol.Optional(CONF_AVOID_NAME, default=True): BooleanSelector(),
                 vol.Optional(CONF_SCREEN_ACTIVITY, default=DEFAULT_SCREEN_ACTIVITY): SelectSelector(
                     SelectSelectorConfig(
@@ -207,6 +215,7 @@ class HermesVoiceOptionsFlow(OptionsFlowWithReload):
                     TextSelectorConfig(multiline=True)
                 ),
                 vol.Required(CONF_FALLBACK_MESSAGE): str,
+                vol.Optional(CONF_TIMEOUT_MESSAGE, default=""): str,
                 vol.Required(CONF_TIMEOUT): NumberSelector(
                     NumberSelectorConfig(
                         min=5, max=300, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="s"

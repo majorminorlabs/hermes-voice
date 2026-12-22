@@ -1,7 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 — 2026-12-22
 
+- Set **Spoken reply limit (characters)** in Hermes Voice options to shorten spoken answers.
+  Speech streams through the sentence that reaches the limit. The screen and saved chat
+  keep the full reply. Choose up to 5,000 characters or leave the default of 0 for unlimited speech.
+- Added Echo wake-word tuning guidance. The default threshold remains 0.92.
+
+Requires Home Assistant 2026.10.0 or newer.
+
+## 0.3.0 — 2026-12-22
+
+- Requires Home Assistant 2026.10.0 or newer. Upgrade Home Assistant before installing.
+  The setup tool checks compatibility before copying files or starting services.
+- Camera commands respect negation. Assist distinguishes timeouts from other gateway
+  failures and handles malformed responses.
+
+- Spoken replies keep snake_case identifiers (`tool_call_id`, `file_name_here`). A single underscore is
+  emphasis only at a word boundary, so text-to-speech no longer collapses a file name into one word.
+- A streamed turn that runs a tool and then says nothing speaks the fallback after the working phrase,
+  instead of stopping on "One moment."
 - Hermes Visual Memory is now also a native Hermes plugin (`extras/visual-memory`, `plugin.yaml`): the seven
   tools registered with Hermes, the service started inside Hermes on the first tool call, memory in Hermes's
   plugin data directory, the camera token read through Hermes. Vision goes through Hermes's own model routing

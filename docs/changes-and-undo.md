@@ -25,7 +25,8 @@ Settings → Devices & services → Hermes Voice → **Configure**. Each one can
 |---|---|---|---|
 | Session mode, idle reset | per conversation, 30 min | Which turns share one Hermes session | Pick the other mode |
 | Memory scope key | empty | Sends `X-Hermes-Session-Key` for per-user memory | Empty it |
-| Clean replies for speech | on | Strips markdown, links, code and emoji from what is spoken; hands text-to-speech whole sentences, each ending with a blank line so Piper speaks it at once (Piper otherwise waits for the next sentence) | Off: text is spoken as it streams, unchanged |
+| Clean replies for speech | on | Strips markdown, links, code and emoji from what is spoken; hands text-to-speech whole sentences, each ending with a blank line so Piper speaks it at once (Piper otherwise waits for the next sentence) | Off: raw text streams immediately unless a spoken limit requires sentence buffering |
+| Spoken reply limit (characters) | 0 (unlimited) | Choose up to 5,000 characters per reply. Speech finishes the sentence that reaches the limit and adds “That is all for now.” only if more text follows. The working phrase and error messages are exempt. Assist live progress follows speech. The saved conversation keeps the full processed reply and the Hermes screen keeps the original text. | Set to 0 |
 | Voice instruction | a short "answer for a speaker" system message | Added to every turn; does not replace the profile's SOUL.md | Empty it |
 | Spoken fallback, timeout | "I can't reach my brain right now…", 30 s | What is said when Hermes fails | Change the text or time |
 | Stream replies | on | Speech starts while Hermes is still writing | Off: the whole reply is written, then spoken (slower) |

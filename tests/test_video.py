@@ -33,6 +33,16 @@ from .test_streaming import SSE, chunk, stream, tool
         ("Turn off the camera, please", "off"),
         ("We're done with the camera", "off"),
         ("Yes, camera off", "off"),
+        ("No video", "off"),
+        ("No video please", "off"),
+        ("Hey Hermes, no camera", "off"),
+        ("No more video calls today", None),
+        ("No more video chat", "off"),
+        ("No, please turn on the camera", "off"),
+        ("No, keep the camera on", "off"),
+        ("No more video", "off"),
+        ("Hey Hermes, no more video", "off"),
+        ("No, stop video", "off"),
         ("Keep the camera on", "keep"),
         ("Not done yet", "keep"),
         ("What am I holding?", None),
@@ -66,8 +76,9 @@ def _look_turn(aioclient_mock: AiohttpClientMocker, looked: bool) -> None:
     aioclient_mock.post(CHAT, text=stream(*frames, chunk("Sure."), chunk(finish="stop")), headers=SSE)
 
 
+@pytest.mark.parametrize("stop", ["Stop video", "No video please", "Hey Hermes, no more video"])
 async def test_video_mode_flow(
-    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, hass_ws_client: WebSocketGenerator
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, hass_ws_client: WebSocketGenerator, stop: str
 ) -> None:
     """Hermes looks: video turns on and Hermes is told. Three replies without the camera: the screen asks.
     "Stop video" is answered here. Idle: it ends by itself."""
@@ -110,7 +121,7 @@ async def test_video_mode_flow(
 
     posts = len([c for c in aioclient_mock.mock_calls if c[0] == "POST"])
     result = await conversation.async_converse(
-        hass, "Stop video", "c-9", Context(user_id="u"), agent_id=AGENT, device_id=device_id
+        hass, stop, "c-9", Context(user_id="u"), agent_id=AGENT, device_id=device_id
     )
     assert result.response.speech["plain"]["speech"] == "Camera's off."
     assert len([c for c in aioclient_mock.mock_calls if c[0] == "POST"]) == posts  # Hermes was not asked

@@ -10,6 +10,7 @@ from homeassistant.components import conversation
 from homeassistant.components.intent.const import TIMER_DATA
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import chat_session, device_registry as dr, entity_registry as er
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 from pytest_homeassistant_custom_component.typing import WebSocketGenerator
@@ -53,18 +54,19 @@ async def _events(ws: Any, n: int) -> list[dict[str, Any]]:
     return [(await ws.receive_json())["event"] for _ in range(n)]
 
 
+@pytest.mark.parametrize("limit", [0, 1])
 async def test_stream_turn_reaches_screen(
-    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, hass_ws_client: WebSocketGenerator
+    limit: int, hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, hass_ws_client: WebSocketGenerator
 ) -> None:
     """A screen watching the Echo gets what was heard, tools, the reply as written, and the end."""
-    entry = await _setup(hass, aioclient_mock)
+    entry = await _setup(hass, aioclient_mock, {"max_spoken_chars": limit})
     device_id, _ = _echo(hass, entry)
     aioclient_mock.post(
         CHAT,
         text=stream(
             tool("c1", "running"),
             tool("c1", "completed", label="web_search"),  # Hermes' end event: the tool's name as label
-            chunk("**Sunny**, "),
+            chunk("**Sunny**. "),
             chunk("see example.com."),
             chunk(finish="stop"),
         ),
@@ -79,16 +81,18 @@ async def test_stream_turn_reaches_screen(
     assert (await ws.receive_json())["event"] == {"type": "timers", "timers": [], "device_id": device_id}
     assert len(snapshot["page"]) == 12  # the page's version: a screen reloads when it changes
 
-    await conversation.async_converse(
+    result = await conversation.async_converse(
         hass, "Weather?", None, Context(user_id="u"), agent_id=AGENT, device_id=device_id
     )
+    if limit:
+        assert " ".join(result.response.speech["plain"]["speech"].split()) == "Sunny. That is all for now."
     events = await _events(ws, 6)
     assert [e["type"] for e in events] == ["heard", "tool_start", "tool_end", "delta", "delta", "reply_done"]
     assert events[0]["text"] == "Weather?"
     assert events[1]["tool"] == "web_search" and events[1]["label"] == "weather Dallas"
     assert events[2]["label"] == "weather Dallas"  # the friendly label is kept when the tool ends
     # The screen gets the reply as Hermes wrote it (markdown, links), not the cleaned spoken text.
-    assert events[5]["text"] == "**Sunny**, see example.com."
+    assert events[5]["text"] == "**Sunny**. see example.com."
     assert all(e["device_id"] == device_id for e in events)
 
 

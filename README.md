@@ -215,8 +215,10 @@ checked, the evidence, the decisions and why, and what went wrong.
   429/timeout/connection errors hermes_voice speaks a fallback line. Use a separate provider or a fallback
   chain ([docs/voice-profile.md](docs/voice-profile.md)).
 - **Memory is per profile**, not per speaker; anything said may be remembered for everyone using that device.
-- **Wake word**: the "Hey Hermes" model is tested on one Echo Dot 2nd gen and one Echo Show 5 1st gen in one home. If it misses you
-  or wakes on its own, adjust its threshold on the Echo's settings page.
+- **Wake word**: the "Hey Hermes" model is tested on one Echo Dot 2nd gen and one Echo Show 5 1st gen in one home. The
+  shipped threshold (0.92) has missed most wake words on other real hardware; if it misses you or wakes on its own,
+  see [Tuning the wake-word threshold](devices/echo/README.md#tuning-the-wake-word-threshold) for where to change it
+  and a starting value ([issue #6](https://github.com/majorminorlabs/hermes-voice/issues/6)).
 - Streaming speech needs a text-to-speech engine that supports it (Piper via Wyoming does). With others
   the full answer is generated before speech starts.
 
@@ -235,3 +237,7 @@ Docs: [architecture](docs/architecture.md) · [voice profile](docs/voice-profile
 
 The code is [MIT-licensed](LICENSE). The bundled `hey_hermes.tflite` wake word model is for
 [non-commercial use only](wakeword/model/MODEL_NOTICE.md).
+
+## Related projects
+
+[cairn](https://github.com/majorminorlabs/cairn-os) · [Talaria](https://github.com/majorminorlabs/tools-talaria) · [All projects](https://github.com/majorminorlabs/majorminorlabs)

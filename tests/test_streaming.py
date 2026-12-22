@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 import json
 from typing import Any
 
 from homeassistant.components import conversation
 from homeassistant.components.conversation.chat_log import DATA_CHAT_LOGS
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import chat_session
 import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.hermes_voice.cleanup import VoiceChunker
+from custom_components.hermes_voice.client import HermesClient, HermesTimeoutError, ToolEvent
 from custom_components.hermes_voice.const import (
+    CONF_MAX_SPOKEN_CHARS,
     CONF_STREAM,
     CONF_VOICE_CLEANUP,
     CONF_WORKING_PHRASE,
     DEFAULT_FALLBACK_MESSAGE,
+    DEFAULT_TIMEOUT_MESSAGE,
     DEFAULT_WORKING_PHRASE,
 )
 
@@ -200,6 +205,21 @@ async def test_stream_errors_speak_fallback(
     assert "boom" not in _assistant_text(hass, result)
 
 
+async def test_tool_then_nothing_follows_working_phrase(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """A tool with no following text keeps the working phrase and still speaks the fallback."""
+    await _setup(hass, aioclient_mock)
+    aioclient_mock.post(
+        CHAT,
+        text=stream(tool("c1", "running"), tool("c1", "completed"), chunk(finish="stop")),
+        headers=SSE,
+    )
+    result = await _say(hass)
+    assert _speech(result) == DEFAULT_FALLBACK_MESSAGE
+    assert _assistant_text(hass, result) == f"{DEFAULT_WORKING_PHRASE} {DEFAULT_FALLBACK_MESSAGE}"
+
+
 async def test_error_after_text_keeps_text(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """What was already said stays; the fallback follows."""
     await _setup(hass, aioclient_mock)
@@ -211,6 +231,23 @@ async def test_error_after_text_keeps_text(hass: HomeAssistant, aioclient_mock: 
     assert _assistant_text(hass, await _say(hass)) == f"Checking now. {DEFAULT_FALLBACK_MESSAGE}"
 
 
+async def test_timeout_while_waiting_for_tool(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A mid-stream timeout gives Assist useful speech even if a Hermes tool was in flight."""
+    await _setup(hass, aioclient_mock)
+
+    async def timed_out_stream(_self: HermesClient, **_request: Any) -> AsyncIterator[ToolEvent]:
+        yield ToolEvent(tool_call_id="c1", tool="web_search", label="weather Dallas", running=True)
+        raise HermesTimeoutError("test timeout during tool")
+
+    monkeypatch.setattr(HermesClient, "async_chat_stream", timed_out_stream)
+    result = await _say(hass)
+    assert _speech(result).endswith(DEFAULT_TIMEOUT_MESSAGE)
+    assert DEFAULT_WORKING_PHRASE in _assistant_text(hass, result)
+    assert DEFAULT_FALLBACK_MESSAGE not in _assistant_text(hass, result)
+
+
 async def test_length_after_text_keeps_text(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     """A reply cut off by max tokens keeps the text already spoken; no fallback."""
     await _setup(hass, aioclient_mock)
@@ -220,6 +257,38 @@ async def test_length_after_text_keeps_text(hass: HomeAssistant, aioclient_mock:
         headers=SSE,
     )
     assert _assistant_text(hass, await _say(hass)) == "Checking now."
+
+
+async def test_malformed_frame_falls_back(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """A stream frame whose choices is not a list: fallback, not a crash."""
+    await _setup(hass, aioclient_mock)
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            'data: {"choices": {"index": 0, "delta": {"content": "hi"}, "finish_reason": "stop"}}\n\n'
+        ),
+        headers=SSE,
+    )
+    assert _speech(await _say(hass)) == DEFAULT_FALLBACK_MESSAGE
+
+
+async def test_content_parts_streamed(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """A streamed delta whose content is a list of parts is spoken."""
+    await _setup(hass, aioclient_mock)
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            chunk(
+                [
+                    {"type": "text", "text": "It is sunny"},
+                    {"type": "text", "text": " in Dallas."},
+                ]
+            ),
+            chunk(finish="stop"),
+        ),
+        headers=SSE,
+    )
+    assert _speech(await _say(hass)) == "It is sunny in Dallas."
 
 
 async def test_stream_option_off_uses_json(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
@@ -270,3 +339,78 @@ async def test_name_swap_option(hass: HomeAssistant, aioclient_mock: AiohttpClie
     hass.config_entries.async_update_entry(entry, options={**entry.options, "avoid_name": False})
     await hass.async_block_till_done()
     assert _speech(await _say(hass)) == "Hermes is ready."
+
+
+@pytest.mark.parametrize("cleanup", [True, False])
+async def test_spoken_limit_live(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, cleanup: bool
+) -> None:
+    """Assist hears the crossing sentence, while the log gets even later frames."""
+    await _setup(hass, aioclient_mock, {CONF_MAX_SPOKEN_CHARS: 10, CONF_VOICE_CLEANUP: cleanup})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            chunk("First. Sec"), chunk("ond sentence! Third. Fourth. "), chunk("Last."), chunk(finish="stop")
+        ),
+        headers=SSE,
+    )
+    heard = []
+
+    def listener(log: conversation.ChatLog, delta: dict) -> None:
+        if "content" in delta:
+            heard.append(delta["content"])
+
+    with (
+        chat_session.async_get_chat_session(hass) as session,
+        conversation.async_get_chat_log(hass, session, chat_log_delta_listener=listener) as log,
+    ):
+        result = await conversation.async_converse(
+            hass, "hi", session.conversation_id, Context(user_id="u"), agent_id=AGENT
+        )
+        assert log.delta_listener is listener
+    assert heard == ["First.\n\n", "Second sentence!\n\nThat is all for now.\n\n"]
+    assert _speech(result) == "First. Second sentence! That is all for now."
+    assert _assistant_text(hass, result) == "First. Second sentence! Third. Fourth. Last."
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(6, "First. That is all for now."), (7, "First. Second.")])
+async def test_spoken_limit_without_stream(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, limit: int, expected: str
+) -> None:
+    await _setup(hass, aioclient_mock, {CONF_STREAM: False, CONF_MAX_SPOKEN_CHARS: limit})
+    aioclient_mock.post(CHAT, json=reply("First. Second."))
+    result = await _say(hass)
+    assert _speech(result) == expected
+    assert _assistant_text(hass, result) == "First. Second."
+
+
+@pytest.mark.parametrize("answer", ["", "Answer. More."])
+async def test_tiny_limit_after_tool(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, answer: str
+) -> None:
+    await _setup(hass, aioclient_mock, {CONF_MAX_SPOKEN_CHARS: 1, "fallback_message": "Offline. Try again."})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(tool("c1", "running"), tool("c1", "completed"), chunk(answer), chunk(finish="stop")),
+        headers=SSE,
+    )
+    result = await _say(hass)
+    assert _speech(result) == ("Answer. That is all for now." if answer else "Offline. Try again.")
+
+
+async def test_limit_survives_tool_boundary(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    await _setup(hass, aioclient_mock, {CONF_MAX_SPOKEN_CHARS: 1})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            chunk("First. More."),
+            tool("c1", "running"),
+            tool("c1", "completed"),
+            chunk("Last."),
+            chunk(finish="stop"),
+        ),
+        headers=SSE,
+    )
+    result = await _say(hass)
+    assert _speech(result) == "First. That is all for now."
+    assert _assistant_text(hass, result) == "First. More. Last."

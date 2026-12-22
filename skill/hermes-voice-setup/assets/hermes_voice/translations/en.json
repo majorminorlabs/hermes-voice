@@ -43,12 +43,14 @@
           "voice_cleanup": "Clean replies for speech",
           "voice_instruction": "Voice instruction (system message)",
           "fallback_message": "Spoken fallback on errors",
+          "timeout_message": "Spoken fallback on timeout",
           "timeout": "Timeout",
           "stream": "Stream replies",
           "working_phrase": "Working phrase",
           "send_time": "Tell Hermes the date and time",
           "screen_activity": "Background work on the screen",
           "activity_port": "Activity helper port",
+          "max_spoken_chars": "Spoken reply limit (characters)",
           "avoid_name": "Don't say the name aloud"
         },
         "data_description": {
@@ -57,12 +59,14 @@
           "user_key": "Sent as X-Hermes-Session-Key. Used by Hermes memory providers that scope memory per user (for example Honcho). Placeholders: {user_id}, {device_id}. Leave empty to disable.",
           "voice_cleanup": "Strip markdown, code, links, emoji and tables before text-to-speech.",
           "voice_instruction": "Added as a system message on every turn. It does not replace the profile's SOUL.md personality.",
-          "fallback_message": "Spoken instead of raw error text when Hermes is rate limited, slow or unreachable.",
+          "fallback_message": "Spoken instead of raw error text when Hermes is rate limited or unreachable, and on a timeout when no timeout message is set.",
+          "timeout_message": "Spoken instead of the fallback when Hermes takes longer than Timeout, so a slow answer does not sound like an outage. Empty: the fallback.",
           "stream": "Start speaking while Hermes is still writing (needs a text-to-speech engine that supports streaming, such as Piper via Wyoming).",
           "working_phrase": "Said when Hermes starts a tool (web search, ...) before saying anything else, so a slow answer does not start with silence. Leave empty to turn off. Needs Stream replies.",
           "send_time": "Adds Home Assistant's local date and time to the system message on every turn, so Hermes can answer \"what time is it?\" and date questions. Hermes has no clock of its own.",
           "screen_activity": "What the Hermes screen shows of Hermes' task board: tasks running, needing attention or just finished. \"This profile\" keeps to tasks assigned to this Hermes profile. \"All profiles\" shows every profile's tasks to anyone who can see the screen. Needs the activity helper (screen_activity.py) running next to Hermes.",
           "activity_port": "Where the activity helper listens, on the same host as the Hermes gateway (default 8660).",
+          "max_spoken_chars": "Finish the sentence that reaches the limit, then stop speaking. The screen and saved chat keep the full reply. 0 means unlimited.",
           "avoid_name": "Spoken replies say \"the agent\" instead of \"Hermes\" (\"the latest agent release\"; \"Hey Hermes\" becomes \"the wake word\"). An Echo running the \"Hey Hermes\" wake word on microWakeWord keeps listening while it speaks and wakes itself when it hears the name. The screen and the text keep the real words. Needs \"Clean replies for speech\"."
         }
       }
