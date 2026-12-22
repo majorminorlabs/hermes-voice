@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from .const import MAX_SPOKEN_CHARS_NOTICE
+
 _CODE_FENCE = re.compile(r"```.*?(```|$)", re.DOTALL)
 _INLINE_CODE = re.compile(r"`([^`]*)`")
 _MD_IMAGE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
@@ -137,22 +139,58 @@ def unsay_wake_word(text: str) -> str:
 _BOUNDARY = re.compile(r"[.!?](?=\s)|\n\s*\n")
 
 
+class SpeechBudget:
+    """Count spoken sentence text across a turn, excluding Piper separators."""
+
+    def __init__(self, limit: int) -> None:
+        self.remaining = limit
+        self.closed = False
+        self.delta = ""
+        self.message: list[str] = []
+
+    def add(self, text: str, *, exempt: bool = False) -> str:
+        """Save the live TTS delta and the speech for non-streaming TTS engines."""
+        self.delta = text if exempt else self._limit(text)
+        if self.delta:
+            self.message.append(self.delta)
+        return self.delta
+
+    def _limit(self, text: str) -> str:
+        if self.closed:
+            return ""
+        start = 0
+        for end in [m.end() for m in _BOUNDARY.finditer(text)] + [len(text)]:
+            sentence = text[start:end].strip()
+            if sentence:
+                if self.remaining <= 0:
+                    self.closed = True
+                    return (
+                        text[:start].rstrip() + ("\n\n" if start else "") + MAX_SPOKEN_CHARS_NOTICE + "\n\n"
+                    )
+                self.remaining -= len(sentence)
+            start = end
+        return text
+
+
 class VoiceChunker:
     """Collect streamed text and hand it on in whole sentences.
 
     TTS gets complete sentences, and markdown is cleaned per sentence. Pieces carry no
     surrounding spaces; the caller joins them. Text inside an open code
     fence is held back until the fence closes (it is then dropped by the cleanup). With cleanup off,
-    text is passed on unchanged as it arrives.
+    raw text streams immediately unless a speech limit requires sentence buffering.
     """
 
-    def __init__(self, cleanup: bool, unsay_name: bool = True) -> None:
+    def __init__(self, cleanup: bool, unsay_name: bool = True, *, sentences: bool = False) -> None:
         """Initialize."""
         self._cleanup = cleanup
+        self._sentences = cleanup or sentences
         self._unsay_name = unsay_name
         self._buf = ""
 
     def _emit(self, text: str) -> str:
+        if not self._cleanup:
+            return text.strip()
         cleaned = clean_for_voice(text, self._unsay_name)
         if cleaned and text.rstrip(" \t").endswith("\n") and cleaned[-1] not in ".!?:;,":
             cleaned += "."  # a heading or list item before a paragraph break
@@ -160,7 +198,7 @@ class VoiceChunker:
 
     def feed(self, text: str) -> str:
         """Add streamed text; return what is ready to be spoken ('' if nothing yet)."""
-        if not self._cleanup:
+        if not self._sentences:
             return text
         self._buf += text
         searchable = self._buf

@@ -9,12 +9,14 @@ from typing import Any
 from homeassistant.components import conversation
 from homeassistant.components.conversation.chat_log import DATA_CHAT_LOGS
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import chat_session
 import pytest
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.hermes_voice.cleanup import VoiceChunker
 from custom_components.hermes_voice.client import HermesClient, HermesTimeoutError, ToolEvent
 from custom_components.hermes_voice.const import (
+    CONF_MAX_SPOKEN_CHARS,
     CONF_STREAM,
     CONF_VOICE_CLEANUP,
     CONF_WORKING_PHRASE,
@@ -337,3 +339,78 @@ async def test_name_swap_option(hass: HomeAssistant, aioclient_mock: AiohttpClie
     hass.config_entries.async_update_entry(entry, options={**entry.options, "avoid_name": False})
     await hass.async_block_till_done()
     assert _speech(await _say(hass)) == "Hermes is ready."
+
+
+@pytest.mark.parametrize("cleanup", [True, False])
+async def test_spoken_limit_live(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, cleanup: bool
+) -> None:
+    """Assist hears the crossing sentence, while the log gets even later frames."""
+    await _setup(hass, aioclient_mock, {CONF_MAX_SPOKEN_CHARS: 10, CONF_VOICE_CLEANUP: cleanup})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            chunk("First. Sec"), chunk("ond sentence! Third. Fourth. "), chunk("Last."), chunk(finish="stop")
+        ),
+        headers=SSE,
+    )
+    heard = []
+
+    def listener(log: conversation.ChatLog, delta: dict) -> None:
+        if "content" in delta:
+            heard.append(delta["content"])
+
+    with (
+        chat_session.async_get_chat_session(hass) as session,
+        conversation.async_get_chat_log(hass, session, chat_log_delta_listener=listener) as log,
+    ):
+        result = await conversation.async_converse(
+            hass, "hi", session.conversation_id, Context(user_id="u"), agent_id=AGENT
+        )
+        assert log.delta_listener is listener
+    assert heard == ["First.\n\n", "Second sentence!\n\nThat is all for now.\n\n"]
+    assert _speech(result) == "First. Second sentence! That is all for now."
+    assert _assistant_text(hass, result) == "First. Second sentence! Third. Fourth. Last."
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(6, "First. That is all for now."), (7, "First. Second.")])
+async def test_spoken_limit_without_stream(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, limit: int, expected: str
+) -> None:
+    await _setup(hass, aioclient_mock, {CONF_STREAM: False, CONF_MAX_SPOKEN_CHARS: limit})
+    aioclient_mock.post(CHAT, json=reply("First. Second."))
+    result = await _say(hass)
+    assert _speech(result) == expected
+    assert _assistant_text(hass, result) == "First. Second."
+
+
+@pytest.mark.parametrize("answer", ["", "Answer. More."])
+async def test_tiny_limit_after_tool(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker, answer: str
+) -> None:
+    await _setup(hass, aioclient_mock, {CONF_MAX_SPOKEN_CHARS: 1, "fallback_message": "Offline. Try again."})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(tool("c1", "running"), tool("c1", "completed"), chunk(answer), chunk(finish="stop")),
+        headers=SSE,
+    )
+    result = await _say(hass)
+    assert _speech(result) == ("Answer. That is all for now." if answer else "Offline. Try again.")
+
+
+async def test_limit_survives_tool_boundary(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    await _setup(hass, aioclient_mock, {CONF_MAX_SPOKEN_CHARS: 1})
+    aioclient_mock.post(
+        CHAT,
+        text=stream(
+            chunk("First. More."),
+            tool("c1", "running"),
+            tool("c1", "completed"),
+            chunk("Last."),
+            chunk(finish="stop"),
+        ),
+        headers=SSE,
+    )
+    result = await _say(hass)
+    assert _speech(result) == "First. That is all for now."
+    assert _assistant_text(hass, result) == "First. More. Last."

@@ -50,6 +50,7 @@
           "send_time": "Tell Hermes the date and time",
           "screen_activity": "Background work on the screen",
           "activity_port": "Activity helper port",
+          "max_spoken_chars": "Spoken reply limit (characters)",
           "avoid_name": "Don't say the name aloud"
         },
         "data_description": {
@@ -65,6 +66,7 @@
           "send_time": "Adds Home Assistant's local date and time to the system message on every turn, so Hermes can answer \"what time is it?\" and date questions. Hermes has no clock of its own.",
           "screen_activity": "What the Hermes screen shows of Hermes' task board: tasks running, needing attention or just finished. \"This profile\" keeps to tasks assigned to this Hermes profile. \"All profiles\" shows every profile's tasks to anyone who can see the screen. Needs the activity helper (screen_activity.py) running next to Hermes.",
           "activity_port": "Where the activity helper listens, on the same host as the Hermes gateway (default 8660).",
+          "max_spoken_chars": "Finish the sentence that reaches the limit, then stop speaking. The screen and saved chat keep the full reply. 0 means unlimited.",
           "avoid_name": "Spoken replies say \"the agent\" instead of \"Hermes\" (\"the latest agent release\"; \"Hey Hermes\" becomes \"the wake word\"). An Echo running the \"Hey Hermes\" wake word on microWakeWord keeps listening while it speaks and wakes itself when it hears the name. The screen and the text keep the real words. Needs \"Clean replies for speech\"."
         }
       }

@@ -15,13 +15,14 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import HermesConfigEntry
-from .cleanup import VoiceChunker, clean_for_voice
+from .cleanup import SpeechBudget, VoiceChunker, clean_for_voice
 from .client import HermesError, HermesRateLimitError, HermesTimeoutError, TextDelta, ToolEvent
 from .const import (
     CONF_AVOID_NAME,
     CONF_DISPLAY_NAME,
     CONF_FALLBACK_MESSAGE,
     CONF_IDLE_RESET_MINUTES,
+    CONF_MAX_SPOKEN_CHARS,
     CONF_SEND_TIME,
     CONF_SESSION_MODE,
     CONF_STREAM,
@@ -176,13 +177,35 @@ class HermesConversationEntity(conversation.ConversationEntity):
         }
         screen = _Screen(async_get_hub(self.hass), user_input.device_id)
         screen.start(user_input.text)
+        limit = int(self._opt(CONF_MAX_SPOKEN_CHARS))
+        budget = SpeechBudget(limit) if limit else None
         if self._opt(CONF_STREAM):
-            async for _content in chat_log.async_add_delta_content_stream(
-                user_input.agent_id, self._stream_deltas(request, session_id, screen)
-            ):
-                pass
+            # HA stores the full delta before synchronously notifying Assist. Only
+            # filter that notification, which also drives streaming TTS.
+            listener = chat_log.delta_listener
+            if listener and budget:
+
+                def forward(log: conversation.ChatLog, delta: dict) -> None:
+                    assert listener and budget
+                    if "content" in delta and "role" not in delta:
+                        if not budget.delta:
+                            return
+                        delta = {**delta, "content": budget.delta}
+                    listener(log, delta)
+
+                chat_log.delta_listener = forward
+            try:
+                async for _content in chat_log.async_add_delta_content_stream(
+                    user_input.agent_id, self._stream_deltas(request, session_id, screen, budget)
+                ):
+                    pass
+            finally:
+                chat_log.delta_listener = listener
             screen.done()
-            return conversation.async_get_result_from_chat_log(user_input, chat_log)
+            result = conversation.async_get_result_from_chat_log(user_input, chat_log)
+            if budget:
+                result.response.async_set_speech("".join(budget.message))
+            return result
 
         try:
             reply = await data.client.async_chat(**request)
@@ -194,12 +217,16 @@ class HermesConversationEntity(conversation.ConversationEntity):
             self._log_failure(err, session_id)
             screen.error(err)
             text = self._failure_message(err)
+            budget = None
         screen.done()
 
         chat_log.async_add_assistant_content_without_tools(
             conversation.AssistantContent(agent_id=user_input.agent_id, content=text)
         )
-        return conversation.async_get_result_from_chat_log(user_input, chat_log)
+        result = conversation.async_get_result_from_chat_log(user_input, chat_log)
+        if budget:
+            result.response.async_set_speech(budget.add(text).rstrip())
+        return result
 
     async def _say_now(
         self, user_input: conversation.ConversationInput, chat_log: conversation.ChatLog, text: str
@@ -244,7 +271,7 @@ class HermesConversationEntity(conversation.ConversationEntity):
         return self._opt(CONF_FALLBACK_MESSAGE)
 
     async def _stream_deltas(
-        self, request: dict[str, Any], session_id: str, screen: _Screen
+        self, request: dict[str, Any], session_id: str, screen: _Screen, budget: SpeechBudget | None
     ) -> AsyncIterator[conversation.AssistantContentDeltaDict | conversation.ToolResultContentDeltaDict]:
         """Turn Hermes' stream into chat log deltas.
 
@@ -252,8 +279,9 @@ class HermesConversationEntity(conversation.ConversationEntity):
         anything was said, the working phrase is spoken first; text followed by a tool call makes
         the Assist pipeline start text-to-speech right away instead of after the whole reply.
         """
-        whole_sentences = bool(self._opt(CONF_VOICE_CLEANUP))  # the chunker hands on whole sentences
-        chunker = VoiceChunker(whole_sentences, bool(self._opt(CONF_AVOID_NAME)))
+        cleanup = bool(self._opt(CONF_VOICE_CLEANUP))
+        whole_sentences = cleanup or budget is not None
+        chunker = VoiceChunker(cleanup, bool(self._opt(CONF_AVOID_NAME)), sentences=whole_sentences)
         working_phrase = (self._opt(CONF_WORKING_PHRASE) or "").strip()
         role: str = "assistant"
         said_anything = False  # in this whole turn
@@ -266,9 +294,13 @@ class HermesConversationEntity(conversation.ConversationEntity):
             if role == "assistant":
                 return []
             role, answer_text = "assistant", False
+            # A tool can follow an already shortened answer. Keep that speech
+            # for non-streaming TTS if the final message will be entirely silent.
+            if budget and not budget.closed:
+                budget.message.clear()
             return [{"role": "assistant"}]
 
-        def say(text: str) -> conversation.AssistantContentDeltaDict:
+        def say(text: str, *, exempt: bool = False) -> conversation.AssistantContentDeltaDict:
             """Content for the current assistant message, one sentence (or chunk) at a time.
 
             Each piece ends with a blank line. Piper's sentence splitter (Wyoming Piper's
@@ -282,7 +314,10 @@ class HermesConversationEntity(conversation.ConversationEntity):
                 said_anything = answer_text = True
                 return {"content": sep + text}
             said_anything = answer_text = True
-            return {"content": text.strip() + "\n\n"}
+            content = text.strip() + "\n\n"
+            if budget:
+                budget.add(content, exempt=exempt)
+            return {"content": content}
 
         try:
             async for event in self.entry.runtime_data.client.async_chat_stream(**request):
@@ -300,7 +335,7 @@ class HermesConversationEntity(conversation.ConversationEntity):
                     if piece := chunker.flush():
                         yield say(piece)
                     if not said_anything and working_phrase:
-                        yield say(working_phrase)
+                        yield say(working_phrase, exempt=True)
                     open_tools.add(event.tool_call_id)
                     yield {
                         "tool_calls": [
@@ -333,12 +368,12 @@ class HermesConversationEntity(conversation.ConversationEntity):
             screen.error(err)
             for d in assistant():
                 yield d
-            yield say(self._failure_message(err))
+            yield say(self._failure_message(err), exempt=True)
         if not answer_text:
             # The turn must end with something to say (e.g. Hermes stopped right after a tool).
             for d in assistant():
                 yield d
-            yield say(self._opt(CONF_FALLBACK_MESSAGE))
+            yield say(self._opt(CONF_FALLBACK_MESSAGE), exempt=True)
 
 
 class _Screen:

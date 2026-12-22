@@ -176,6 +176,7 @@ async def test_options_flow(hass: HomeAssistant, mock_models: AiohttpClientMocke
             "send_time": False,
             "screen_activity": "all",
             "avoid_name": False,
+            "max_spoken_chars": 200,
         },
     )
     assert r["type"] is FlowResultType.CREATE_ENTRY
@@ -188,6 +189,7 @@ async def test_options_flow(hass: HomeAssistant, mock_models: AiohttpClientMocke
     assert entry.options["working_phrase"] == "Hang on."
     assert entry.options["send_time"] is False
     assert entry.options["screen_activity"] == "all"
+    assert entry.options["max_spoken_chars"] == 200
     assert entry.options["avoid_name"] is False
     # Left out of the form (a cleared text field): saved empty, so timeouts speak the fallback.
     assert entry.options["timeout_message"] == ""
