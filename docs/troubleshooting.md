@@ -30,6 +30,14 @@ then run the setup again: it offers "Use it (recommended): nothing to compile". 
 Uploading the model removes "Alexa" and leaves the Echo's wake word slot empty. In Home Assistant, set the
 Echo's Wake word (`select.<echo>_wake_word`) to **Hey Hermes**.
 
+## "Hey Hermes" rarely triggers, or triggers on its own
+
+The bundled model ships with `probability_cutoff: 0.92` in its manifest, the value it was evaluated at. On at
+least one real Echo Dot 2, 0.92 missed most attempts from a normal speaking distance; lowering the threshold
+to around 0.70–0.80 on the Echo's settings page fixed it. See
+[Tuning the wake-word threshold](../devices/echo/README.md#tuning-the-wake-word-threshold) for where to change
+it ([issue #6](https://github.com/majorminorlabs/hermes-voice/issues/6)).
+
 ## The assistant says "I can't reach my brain right now"
 
 That is hermes_voice's fallback. The HA log has the reason (`Hermes turn failed (<kind>, session <id>)`).
