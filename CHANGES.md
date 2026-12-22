@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.1 — 2026-12-22
+
+- Set **Spoken reply limit (characters)** in Hermes Voice options to shorten spoken answers.
+  Speech streams through the sentence that reaches the limit. The screen and saved chat
+  keep the full reply. Choose up to 5,000 characters or leave the default of 0 for unlimited speech.
+- Added Echo wake-word tuning guidance. The default threshold remains 0.92.
+
+Requires Home Assistant 2026.10.0 or newer.
+
 ## 0.3.0 — 2026-12-22
 
 - Requires Home Assistant 2026.10.0 or newer. Upgrade Home Assistant before installing.
