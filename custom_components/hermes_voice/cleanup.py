@@ -102,6 +102,22 @@ def clean_for_voice(text: str, unsay_name: bool = True) -> str:
     return unsay_wake_word(text.strip()) if unsay_name else text.strip()
 
 
+# Python's \w excludes Arabic vowel marks. Allow them after letters in a name,
+# but never treat them as a word boundary or strip them from unrelated words.
+_ARABIC_MARKS = r"\u0610-\u061a\u064b-\u065f\u0670"
+
+
+def _vocalized(word: str) -> str:
+    return "".join(f"{letter}[{_ARABIC_MARKS}]*" for letter in word)
+
+
+_ARABIC_NAMES = "|".join(map(_vocalized, ("هيرميس", "هيرمس", "هرمس")))
+_ARABIC_WAKE_WORD = re.compile(
+    rf"(?<![\w{_ARABIC_MARKS}])(?:{_vocalized('ال')})?(?:{_vocalized('وكيل')}\s+)?"
+    rf"(?:{_ARABIC_NAMES})(?![\w{_ARABIC_MARKS}])"
+)
+
+
 # The wake word's name, said aloud by the speaker itself, wakes it: microWakeWord on an Echo (echo-dot-assist)
 # keeps listening while the Echo speaks and has no echo suppression for its own voice. Seen on an Echo Show 5:
 # "...the latest Hermes Agent release..." started a new turn in the middle of the reply. The spoken text says
@@ -121,7 +137,7 @@ _NAME_SWAPS = (
     (re.compile(r"\bhermes\b", re.IGNORECASE), "the agent"),
     # Arabic: "Hermes", "agent Hermes" and "the agent Hermes" become "the agent". Whole words only, so a
     # longer word that contains the name is left alone.
-    (re.compile(r"(?<!\w)(?:ال)?(?:وكيل\s+)?(?:هيرميس|هيرمس|هرمس)(?!\w)"), "الوكيل"),
+    (_ARABIC_WAKE_WORD, "الوكيل"),
 )
 
 
@@ -140,6 +156,15 @@ def unsay_wake_word(text: str) -> str:
 # Sentence ends and paragraph breaks. Single line breaks are left to clean_for_voice, which
 # joins list items and table rows into sentences.
 _BOUNDARY = re.compile(r"[.!?؟](?=\s)|\n\s*\n")
+
+
+# Include unfinished labels and destinations: the closing delimiter may be in the next feed.
+_STREAM_LINK = re.compile(r"\[[^\]]*(?:\](?:\((?:[^()]|\([^)]*(?:\)|\Z))*(?:\)|\Z))?|\Z)")
+
+
+def _mask_span(match: re.Match[str]) -> str:
+    """Hide punctuation and paragraph breaks without changing the raw buffer's offsets."""
+    return "x" * (match.end() - match.start())
 
 
 class SpeechBudget:
@@ -205,7 +230,10 @@ class VoiceChunker:
             return text
         self._buf += text
         searchable = self._buf
-        if self._buf.count("```") % 2:
+        if self._cleanup:
+            searchable = _CODE_FENCE.sub(_mask_span, searchable)
+            searchable = _STREAM_LINK.sub(_mask_span, searchable)
+        elif self._buf.count("```") % 2:
             searchable = self._buf[: self._buf.rindex("```")]
         cut = 0
         for match in _BOUNDARY.finditer(searchable):

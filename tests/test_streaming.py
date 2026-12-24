@@ -318,6 +318,24 @@ def test_chunker_sentences_and_code() -> None:
     assert c.flush() == "one. two"
 
 
+@pytest.mark.parametrize("sentences", [False, True])
+@pytest.mark.parametrize(
+    ("chunks", "expected"),
+    [
+        (["```python\n# لماذا؟ ", "هذا كود\n```\n", "الجواب هنا."], "الجواب هنا."),
+        (
+            ["[هل تعلم؟ ", "اقرأ المزيد](https://example.org/a) ", "الجواب هنا."],
+            "هل تعلم؟ اقرأ المزيد الجواب هنا.",
+        ),
+    ],
+)
+def test_chunker_keeps_markdown_intact(chunks: list[str], expected: str, sentences: bool) -> None:
+    c = VoiceChunker(cleanup=True, sentences=sentences)
+    assert c.feed("قبل ذلك. " + chunks[0]) == "قبل ذلك."
+    pieces = [c.feed(chunk) for chunk in chunks[1:]] + [c.flush()]
+    assert " ".join(filter(None, pieces)) == expected
+
+
 async def test_sentences_end_with_blank_line(
     hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 ) -> None:
