@@ -87,7 +87,7 @@ def clean_for_voice(text: str, unsay_name: bool = True) -> str:
     for line in sentences:
         if not line:
             continue
-        if out and out[-1][-1:] not in ".!?:;,":
+        if out and out[-1][-1:] not in ".!?:;,؟؛،":
             out[-1] += "."
         out.append(line)
     text = " ".join(out)
@@ -97,9 +97,25 @@ def clean_for_voice(text: str, unsay_name: bool = True) -> str:
     text = _EMOJI.sub("", text)
     text = text.replace("|", " ")
     text = _SPACES.sub(" ", text)
-    text = re.sub(r"\s+([.,!?;:])", r"\1", text)
-    text = re.sub(r"([.!?])\.+", r"\1", text)
+    text = re.sub(r"\s+([.,!?;:؟؛،])", r"\1", text)
+    text = re.sub(r"([.!?؟])\.+", r"\1", text)
     return unsay_wake_word(text.strip()) if unsay_name else text.strip()
+
+
+# Python's \w excludes Arabic vowel marks. Allow them after letters in a name,
+# but never treat them as a word boundary or strip them from unrelated words.
+_ARABIC_MARKS = r"\u0610-\u061a\u064b-\u065f\u0670"
+
+
+def _vocalized(word: str) -> str:
+    return "".join(f"{letter}[{_ARABIC_MARKS}]*" for letter in word)
+
+
+_ARABIC_NAMES = "|".join(map(_vocalized, ("هيرميس", "هيرمس", "هرمس")))
+_ARABIC_WAKE_WORD = re.compile(
+    rf"(?<![\w{_ARABIC_MARKS}])(?:{_vocalized('ال')})?(?:{_vocalized('وكيل')}\s+)?"
+    rf"(?:{_ARABIC_NAMES})(?![\w{_ARABIC_MARKS}])"
+)
 
 
 # The wake word's name, said aloud by the speaker itself, wakes it: microWakeWord on an Echo (echo-dot-assist)
@@ -119,6 +135,9 @@ _NAME_SWAPS = (
     (re.compile(r"\bhermes agent\b", re.IGNORECASE), "the agent"),
     (re.compile(r"\bhermes(?:['\u2019]s|['\u2019])", re.IGNORECASE), "the agent's"),
     (re.compile(r"\bhermes\b", re.IGNORECASE), "the agent"),
+    # Arabic: "Hermes", "agent Hermes" and "the agent Hermes" become "the agent". Whole words only, so a
+    # longer word that contains the name is left alone.
+    (_ARABIC_WAKE_WORD, "الوكيل"),
 )
 
 
@@ -128,7 +147,7 @@ def unsay_wake_word(text: str) -> str:
         text = pattern.sub(spoken, text)
     # "the agent" at the start of a sentence gets its capital back.
     return re.sub(
-        r"(^|[.!?]\s+)(the (?:agent|voice setup|wake word))",
+        r"(^|[.!?؟]\s+)(the (?:agent|voice setup|wake word))",
         lambda m: m.group(1) + m.group(2)[0].upper() + m.group(2)[1:],
         text,
     )
@@ -136,7 +155,16 @@ def unsay_wake_word(text: str) -> str:
 
 # Sentence ends and paragraph breaks. Single line breaks are left to clean_for_voice, which
 # joins list items and table rows into sentences.
-_BOUNDARY = re.compile(r"[.!?](?=\s)|\n\s*\n")
+_BOUNDARY = re.compile(r"[.!?؟](?=\s)|\n\s*\n")
+
+
+# Include unfinished labels and destinations: the closing delimiter may be in the next feed.
+_STREAM_LINK = re.compile(r"\[[^\]]*(?:\](?:\((?:[^()]|\([^)]*(?:\)|\Z))*(?:\)|\Z))?|\Z)")
+
+
+def _mask_span(match: re.Match[str]) -> str:
+    """Hide punctuation and paragraph breaks without changing the raw buffer's offsets."""
+    return "x" * (match.end() - match.start())
 
 
 class SpeechBudget:
@@ -192,7 +220,7 @@ class VoiceChunker:
         if not self._cleanup:
             return text.strip()
         cleaned = clean_for_voice(text, self._unsay_name)
-        if cleaned and text.rstrip(" \t").endswith("\n") and cleaned[-1] not in ".!?:;,":
+        if cleaned and text.rstrip(" \t").endswith("\n") and cleaned[-1] not in ".!?:;,؟؛،":
             cleaned += "."  # a heading or list item before a paragraph break
         return cleaned
 
@@ -202,7 +230,10 @@ class VoiceChunker:
             return text
         self._buf += text
         searchable = self._buf
-        if self._buf.count("```") % 2:
+        if self._cleanup:
+            searchable = _CODE_FENCE.sub(_mask_span, searchable)
+            searchable = _STREAM_LINK.sub(_mask_span, searchable)
+        elif self._buf.count("```") % 2:
             searchable = self._buf[: self._buf.rindex("```")]
         cut = 0
         for match in _BOUNDARY.finditer(searchable):
