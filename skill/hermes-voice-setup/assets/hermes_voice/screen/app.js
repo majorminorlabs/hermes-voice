@@ -936,8 +936,9 @@
   }
 
   function minutesText(sec) {
-    if (sec >= 3600) { const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60); return h + " h" + (m ? " " + m + " min" : ""); }
-    if (sec >= 60) return Math.round(sec / 60) + " min";
+    const min = Math.round(sec / 60);
+    if (min >= 60) { const h = Math.floor(min / 60), m = min % 60; return h + " h" + (m ? " " + m + " min" : ""); }
+    if (sec >= 60) return min + " min";
     return sec + " s";
   }
 
